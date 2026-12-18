@@ -17,7 +17,6 @@
 
 package org.keycloak.models.utils;
 
-import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -30,6 +29,7 @@ import org.keycloak.models.ClientSecretConstants;
 import org.keycloak.models.Constants;
 import org.keycloak.provider.ProviderConfigProperty;
 import org.keycloak.representations.idm.AuthenticatorConfigRepresentation;
+import org.keycloak.representations.idm.CertificateRepresentation;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.ComponentExportRepresentation;
 import org.keycloak.representations.idm.ComponentRepresentation;
@@ -182,7 +182,7 @@ public class StripSecretsUtilsTest {
     }
 
     @Test
-    public void stripRealm() throws IOException {
+    public void stripRealm() {
         RealmRepresentation rep = new RealmRepresentation();
         rep.setRealm("Master");
         rep.setId("realmId");
@@ -299,6 +299,82 @@ public class StripSecretsUtilsTest {
         assertEquals(2, componentExportConfig.get("nonSecret").size());
         assertEquals("nonSecret1", componentExportConfig.get("nonSecret").get(0));
         assertEquals("nonSecret2", componentExportConfig.get("nonSecret").get(1));
+    }
+
+    @Test
+    public void stripRealmExtension() {
+        RealmRepresentation rep = new RealmRepresentation() {};
+        rep.setRealm("Master");
+        rep.setId("realmId");
+
+        rep.setSmtpServer(new HashMap<>());
+        rep.getSmtpServer().put("password", "secret");
+        rep.getSmtpServer().put("authTokenClientSecret", "tokenSecret");
+        rep.getSmtpServer().put("user", "smtpUser");
+        rep.getSmtpServer().put("host", "mail.example.org");
+        rep.getSmtpServer().put("port", "587");
+        rep.getSmtpServer().put("ssl", "true");
+        rep.getSmtpServer().put("starttls", "false");
+        rep.getSmtpServer().put("from", "keycloak@example.org");
+        rep.getSmtpServer().put("replyTo", "noreply@example.org");
+        rep.getSmtpServer().put("envelopeFrom", "bounce@example.org");
+
+        StripSecretsUtils.stripSecrets(null, rep);
+
+        assertEquals("Master", rep.getRealm());
+        assertEquals("realmId", rep.getId());
+        assertEquals(10, rep.getSmtpServer().size());
+        assertEquals(ComponentRepresentation.SECRET_VALUE, rep.getSmtpServer().get("password"));
+        assertEquals(ComponentRepresentation.SECRET_VALUE, rep.getSmtpServer().get("authTokenClientSecret"));
+        assertEquals("smtpUser", rep.getSmtpServer().get("user"));
+        assertEquals("mail.example.org", rep.getSmtpServer().get("host"));
+        assertEquals("587", rep.getSmtpServer().get("port"));
+        assertEquals("true", rep.getSmtpServer().get("ssl"));
+        assertEquals("false", rep.getSmtpServer().get("starttls"));
+        assertEquals("keycloak@example.org", rep.getSmtpServer().get("from"));
+        assertEquals("noreply@example.org", rep.getSmtpServer().get("replyTo"));
+        assertEquals("bounce@example.org", rep.getSmtpServer().get("envelopeFrom"));
+    }
+
+    @Test
+    public void stripCertificate() {
+        CertificateRepresentation rep = new CertificateRepresentation();
+        rep.setPublicKey("MIIBIjANBgkq...");
+        rep.setCertificate("MIIEnDCCAoSgAwIB...");
+        rep.setKid("7Nv-DdLhRJ2mF4qK");
+        rep.setJwks("{\"keys\":[{\"kty\":\"RSA\",\"d\":\"secret\"}]}");
+
+        StripSecretsUtils.stripSecrets(null, rep);
+
+        assertEquals(ComponentRepresentation.SECRET_VALUE, rep.getJwks());
+        assertEquals("MIIBIjANBgkq...", rep.getPublicKey());
+        assertEquals("MIIEnDCCAoSgAwIB...", rep.getCertificate());
+        assertEquals("7Nv-DdLhRJ2mF4qK", rep.getKid());
+    }
+
+    @Test
+    public void stripCertificateNullFields() {
+        CertificateRepresentation rep = new CertificateRepresentation();
+        rep.setPublicKey("MIIBIjANBgkq...");
+        rep.setCertificate("MIIEnDCCAoSgAwIB...");
+
+        StripSecretsUtils.stripSecrets(null, rep);
+
+        assertNull(rep.getJwks());
+        assertEquals("MIIBIjANBgkq...", rep.getPublicKey());
+        assertEquals("MIIEnDCCAoSgAwIB...", rep.getCertificate());
+    }
+
+    @Test
+    public void stripCertificateVaultValues() {
+        CertificateRepresentation rep = new CertificateRepresentation();
+        rep.setJwks("${vault.client-jwks}");
+        rep.setPublicKey("MIIBIjANBgkq...");
+
+        StripSecretsUtils.stripSecrets(null, rep);
+
+        assertEquals("${vault.client-jwks}", rep.getJwks());
+        assertEquals("MIIBIjANBgkq...", rep.getPublicKey());
     }
 
     @Test
